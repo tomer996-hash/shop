@@ -870,6 +870,7 @@
     if (!editItem) return;
     $('editTitle').textContent = editItem.name;
     fillSelect($('editStore'), (state.stores || []).map((x) => [x, x]), editItem.store || 'סופר');
+    $('editName').value = editItem.name || '';
     $('editBrand').value = editItem.brand || '';
     $('editQty').value = editItem.qty || '';
     $('editBox').classList.remove('hidden');
@@ -881,7 +882,10 @@
     const it = editItem;
     if (!it) return;
     const data = { itemId: it.id, store: $('editStore').value, brand: $('editBrand').value.trim(), qty: $('editQty').value.trim() };
+    const newName = $('editName').value.replace(/\s+/g, ' ').trim();
+    if (newName && newName !== it.name) data.name = newName;
     it.store = data.store; it.brand = data.brand; it.qty = data.qty;
+    if (data.name) it.name = data.name;
     lastRendered = '';
     render();
     busy++;
