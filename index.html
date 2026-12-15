@@ -203,6 +203,27 @@
     </form>
   </div>
 
+  <!-- עריכת אירוע ביומן -->
+  <div id="evEditBox" class="overlay hidden">
+    <form id="evEditForm" class="dialog" autocomplete="off">
+      <div id="evEditTitle" class="dialog-title">עריכת אירוע</div>
+      <label class="field">שם<input id="evEditName" type="text" maxlength="120" required></label>
+      <label class="field">תאריך<input id="evEditDate" type="date" required></label>
+      <label class="field-check"><input id="evEditAllDay" type="checkbox"> כל היום</label>
+      <div id="evEditTimes" class="row2">
+        <label class="field">מ<input id="evEditStart" type="time"></label>
+        <label class="field">עד<input id="evEditEnd" type="time"></label>
+      </div>
+      <label class="field">צבע<select id="evEditColor"></select></label>
+      <p id="evEditGuests" class="small muted hidden"></p>
+      <div class="dialog-actions">
+        <button type="submit" class="btn primary">שמירה</button>
+        <button id="evEditDelete" type="button" class="btn danger">🗑 מחיקה</button>
+        <button id="evEditClose" type="button" class="btn ghost">ביטול</button>
+      </div>
+    </form>
+  </div>
+
   <!-- מה קונים בדרך כלל -->
   <div id="freqBox" class="overlay hidden">
     <div class="sheet">

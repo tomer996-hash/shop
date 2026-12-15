@@ -557,6 +557,10 @@
     if (code === 'no_calendar') return 'אין גישה ליומן הזה. כדאי לבדוק במדריך את שלב היומנים.';
     if (code === 'bad_expense') return 'חסר סכום, סעיף או אמצעי תשלום';
     if (code === 'bad_event') return 'חסר שם או תאריך';
+    if (code === 'not_owner') return 'את האירוע הזה יכול לשנות רק מי שיצר אותו';
+    if (code === 'recurring') return 'אירוע חוזר משנים ביומן של Google';
+    if (code === 'not_found') return 'לא מצאתי את האירוע. אולי הוא כבר נמחק';
+    if (code === 'forbidden') return 'היומן זמין רק לתומר ולסופי';
     return 'לא הצלחתי לשמור. כדאי לבדוק חיבור לאינטרנט.';
   }
 
@@ -662,16 +666,75 @@
         sec.appendChild(items);
         box.appendChild(sec);
       }
-      const row = el('div', 'item static');
+      const editable = !!(e.id && e.own && !e.rec);
+      const row = el(editable ? 'button' : 'div', 'item' + (editable ? ' ev-edit' : ' static'));
+      if (editable) { row.type = 'button'; row.addEventListener('click', () => openEvEdit(e)); }
       row.appendChild(el('div', 'time', e.start || 'כל היום'));
       const main = el('div', 'item-main');
       main.appendChild(el('div', 'item-name', e.title));
-      if (e.end) main.appendChild(el('div', 'item-sub', e.start + ' עד ' + e.end));
+      const sub = [];
+      if (e.end) sub.push(e.start + ' עד ' + e.end);
+      if (e.id && !e.own) sub.push('🔒 הוזמנת, רק מי שיצר משנה');
+      else if (e.rec) sub.push('🔁 אירוע חוזר, משנים ב Google');
+      else if (e.guests) sub.push('👥 עם אורחים');
+      if (sub.length) main.appendChild(el('div', 'item-sub', sub.join(' · ')));
       row.appendChild(main);
-      row.appendChild(el('span', 'badge' + (e.cal === 'shared' ? ' shared' : ''), e.cal === 'shared' ? '👫 משותף' : '📅 שלי'));
+      row.appendChild(el('span', 'badge' + (e.cal === 'shared' ? ' shared' : ''), (editable ? '✏ ' : '') + (e.cal === 'shared' ? '👫 משותף' : '📅 שלי')));
       items.appendChild(row);
     });
   }
+
+  /* עריכת אירוע: זמן, שם, צבע, מחיקה. באירוע עם אורחים שואלים לפני ששומרים */
+  const EV_COLOR_KEYS = ['לימודים', 'ספורט', 'עבודה', 'מילואים', 'קהילת בונים', 'צילום', 'דייט פיננסי', 'חברתי', 'תכנון ורוטינות', 'בית ובריאות'];
+  let evEditing = null;
+  function openEvEdit(e) {
+    evEditing = e;
+    $('evEditTitle').textContent = '✏ ' + e.title;
+    $('evEditName').value = e.title;
+    $('evEditDate').value = e.date;
+    $('evEditAllDay').checked = !!e.allDay;
+    $('evEditStart').value = e.start || '';
+    $('evEditEnd').value = e.end || '';
+    $('evEditTimes').classList.toggle('hidden', !!e.allDay);
+    const opts = [['', e.color ? 'בלי שינוי' : 'רגיל']].concat(EV_COLOR_KEYS.map((k) => [k, k]));
+    fillSelect($('evEditColor'), opts, e.color || '');
+    $('evEditGuests').textContent = e.guests ? '👥 יש באירוע ' + (e.guests === 1 ? 'אורח אחד' : e.guests + ' אורחים') + ', אז לפני שמירה אשאל שוב.' : '';
+    $('evEditGuests').classList.toggle('hidden', !e.guests);
+    $('evEditBox').classList.remove('hidden');
+  }
+  $('evEditAllDay').addEventListener('change', () => $('evEditTimes').classList.toggle('hidden', $('evEditAllDay').checked));
+  $('evEditClose').addEventListener('click', () => $('evEditBox').classList.add('hidden'));
+  $('evEditBox').addEventListener('click', (ev) => { if (ev.target === $('evEditBox')) $('evEditBox').classList.add('hidden'); });
+  function evSend(action, data, okMsg) {
+    return api(action, data).then((out) => {
+      if (!out.ok && out.error === 'guests') {
+        const n = out.guests || 1;
+        if (!confirm('יש באירוע ' + (n === 1 ? 'אורח אחד' : n + ' אורחים') + ', והשינוי יופיע גם אצלם. להמשיך?')) return null;
+        return evSend(action, Object.assign({}, data, { confirm: true }), okMsg);
+      }
+      if (!out.ok) throw new Error(out.error || action);
+      toast(out.same ? 'לא היה מה לשנות' : okMsg);
+      lastHome = '';
+      return loadHome().catch(() => {});
+    }).catch((e) => { if (e.message !== 'auth') toast(errText(e.message)); });
+  }
+  $('evEditForm').addEventListener('submit', (ev) => {
+    ev.preventDefault();
+    const e = evEditing;
+    if (!e) return;
+    const allDay = $('evEditAllDay').checked;
+    if (!allDay && !$('evEditStart').value) { toast('חסרה שעת התחלה'); return; }
+    $('evEditBox').classList.add('hidden');
+    evSend('eventEdit', { id: e.id, cid: e.cid, title: $('evEditName').value.trim(), date: $('evEditDate').value,
+      allDay: allDay, start: allDay ? '' : $('evEditStart').value, end: allDay ? '' : $('evEditEnd').value, color: $('evEditColor').value }, 'האירוע עודכן ✏');
+  });
+  $('evEditDelete').addEventListener('click', () => {
+    const e = evEditing;
+    if (!e) return;
+    if (!confirm('למחוק את "' + e.title + '"?' + (e.guests ? ' הוא יימחק גם אצל האורחים.' : ''))) return;
+    $('evEditBox').classList.add('hidden');
+    evSend('eventDelete', { id: e.id, cid: e.cid, confirm: true }, 'האירוע נמחק 🗑');
+  });
 
   $('eventForm').addEventListener('submit', (ev) => {
     ev.preventDefault();
