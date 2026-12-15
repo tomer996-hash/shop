@@ -24,6 +24,15 @@
   let altSuggestion = '';
   let cartCollapsed = false;
   let storeFilter = '';
+  const STORE_EMOJI = { 'סופר': '🛒', 'פארם': '💊', 'כלי בית': '🏠', 'אינטרנט': '🌐', 'אלקטרוניקה וחשמל': '🔌', 'אחר': '📦' };
+  const CAT_EMOJI = {
+    'ירקות ופירות': '🥬', 'מוצרי חלב וביצים': '🥛', 'לחם ומאפים': '🍞', 'בשר עוף ודגים': '🍗', 'קפואים': '🧊',
+    'יבשים ושימורים': '🥫', 'תבלינים ורטבים': '🧂', 'חטיפים ומתוקים': '🍫', 'משקאות': '🥤', 'ניקיון ובית': '🧽',
+    'טואלטיקה ופארם': '🧴', 'חיות מחמד': '🐾', 'כלי בית וחד פעמי': '🍽️', 'כלי עבודה ותיקונים': '🔧',
+    'אלקטרוניקה וחשמל': '🔌', 'אחר': '📌'
+  };
+  const storeLabel = (s) => (STORE_EMOJI[s] || '🏪') + ' ' + s;
+  const catLabel = (c) => (CAT_EMOJI[c] || '📌') + ' ' + c;
   let tab = store('get', TAB_KEY) || 'shop';
   let home = null;
   let homeRev = null;
@@ -174,8 +183,8 @@
 
     const cat = $('addCat');
     if (!cat.options.length) {
-      fillSelect(cat, [['', 'קטגוריה']].concat(state.categories.map((c) => [c, c])));
-      fillSelect($('addStore'), [['', 'חנות']].concat((state.stores || []).map((c) => [c, c])));
+      fillSelect(cat, [['', 'קטגוריה']].concat(state.categories.map((c) => [c, catLabel(c)])));
+      fillSelect($('addStore'), [['', 'חנות']].concat((state.stores || []).map((c) => [c, storeLabel(c)])));
     }
 
     const open = state.items.filter((i) => !i.bought);
@@ -191,7 +200,7 @@
     const chips = $('storeChips');
     chips.replaceChildren();
     if (stores.length > 1) {
-      [['', 'הכל (' + open.length + ')']].concat(stores.map((st) => [st, st + ' (' + open.filter((i) => i.store === st).length + ')']))
+      [['', 'הכל (' + open.length + ')']].concat(stores.map((st) => [st, storeLabel(st) + ' (' + open.filter((i) => i.store === st).length + ')']))
         .forEach((c) => {
           const b = el('button', 'chip' + (storeFilter === c[0] ? ' on' : ''), c[1]);
           b.type = 'button';
@@ -208,12 +217,12 @@
     groupStores.forEach((st) => {
       const inStore = open.filter((i) => i.store === st || (!i.store && st === 'סופר'));
       if (!inStore.length) return;
-      if (multi) list.appendChild(el('div', 'store-title', '🏪 ' + st));
+      if (multi) list.appendChild(el('div', 'store-title', storeLabel(st)));
       state.categories.forEach((c) => {
         const inCat = inStore.filter((i) => i.cat === c);
         if (!inCat.length) return;
         const sec = el('section', 'cat');
-        sec.appendChild(el('div', 'cat-title', c));
+        sec.appendChild(el('div', 'cat-title', catLabel(c)));
         const box = el('div', 'items');
         inCat.forEach((i) => box.appendChild(itemEl(i)));
         sec.appendChild(box);
@@ -932,7 +941,7 @@
     closeSheet();
     if (!editItem) return;
     $('editTitle').textContent = editItem.name;
-    fillSelect($('editStore'), (state.stores || []).map((x) => [x, x]), editItem.store || 'סופר');
+    fillSelect($('editStore'), (state.stores || []).map((x) => [x, storeLabel(x)]), editItem.store || 'סופר');
     $('editName').value = editItem.name || '';
     $('editBrand').value = editItem.brand || '';
     $('editQty').value = editItem.qty || '';
