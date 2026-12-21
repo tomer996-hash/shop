@@ -10,256 +10,36 @@
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="הבית">
-  <meta name="theme-color" content="#16a34a">
+  <meta name="theme-color" content="#3d63e3">
   <link rel="apple-touch-icon" href="icon-180.png">
   <link rel="icon" href="icon-180.png">
-  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="style.css?v=2">
   <title>הבית</title>
 </head>
 <body>
-  <!-- מסך כניסה: מופיע רק כשאין קישור אישי -->
-  <section id="login" class="screen hidden">
+  <section id="login" class="login hidden">
     <div class="login-card">
-      <div class="login-icon">🛒</div>
+      <div class="login-icon">🏠</div>
       <h1>הבית שלנו</h1>
-      <p>כדי להיכנס צריך את הקישור האישי.<br>בטלגרם פותחים את הבוט ולוחצים על הכפתור <b>🛒 רשימה</b> למטה, או שולחים לו את המילה <b>קישור</b>.</p>
-      <p class="muted">או הדבק אותו כאן:</p>
-      <input id="loginInput" type="text" inputmode="url" autocomplete="off" placeholder="הדבק כאן את הקישור">
-      <button id="loginBtn" class="btn primary">כניסה</button>
+      <p>כדי להיכנס צריך את הקישור האישי.<br>בטלגרם פותחים את הבוט ולוחצים על הכפתור <b>🛒 רשימה</b>, או שולחים לו את המילה <b>קישור</b>.</p>
+      <p class="mut">או מדביקים אותו כאן:</p>
+      <input id="loginInput" type="text" inputmode="url" autocomplete="off" placeholder="הקישור מהבוט">
+      <button id="loginBtn" class="go" type="button">כניסה</button>
     </div>
   </section>
 
-  <!-- המסך הראשי -->
-  <section id="app" class="screen hidden">
-    <header class="topbar">
-      <div class="title-row">
-        <select id="listSelect" aria-label="בחירת רשימה"></select>
-        <h1 id="tabTitle" class="tab-title hidden"></h1>
-        <span id="liveDot" class="live-dot" title="מתעדכן בזמן אמת"></span>
-      </div>
-      <div id="whoLine" class="who-line"></div>
-      <div id="shopHead" class="progress-row">
-        <div class="progress"><div id="progressBar" class="progress-bar"></div></div>
-        <span id="progressText" class="progress-text"></span>
-      </div>
-    </header>
-
-    <!-- לשונית קניות -->
-    <div id="tab-shop" class="tab">
-      <form id="addForm" class="add-bar" autocomplete="off">
-        <div class="add-row">
-          <input id="addName" type="text" maxlength="80" placeholder="מה להוסיף?" enterkeyhint="done">
-          <input id="addQty" type="text" maxlength="20" placeholder="כמות" class="qty-input">
-          <button type="submit" class="btn primary add-btn" aria-label="הוספה">+</button>
-        </div>
-        <div class="add-row small">
-          <input id="addBrand" type="text" maxlength="40" placeholder="מותג (לא חובה)">
-          <select id="addStore" aria-label="חנות"></select>
-          <select id="addCat" aria-label="קטגוריה"></select>
-        </div>
-      </form>
-
-      <div class="chips-row">
-        <div id="storeChips" class="chips"></div>
-        <button id="freqBtn" class="chip star" type="button">⭐ קבועים</button>
-      </div>
-
-      <main id="list"></main>
-
-      <section id="cartSection" class="cart hidden">
-        <button id="cartToggle" class="cart-head" type="button">
-          <span>✓ בעגלה (<span id="cartCount">0</span>)</span>
-          <span id="cartArrow">▾</span>
-        </button>
-        <div id="cartItems"></div>
-        <button id="clearBtn" class="btn danger wide" type="button">🧹 נקה רשימה (מוחק את מה שבעגלה)</button>
-      </section>
-
-      <p id="empty" class="empty hidden">הרשימה ריקה 🎉<br><span class="muted">אפשר להוסיף כאן או לשלוח לבוט בטלגרם</span></p>
-    </div>
-
-    <!-- לשונית מטלות -->
-    <div id="tab-chores" class="tab hidden">
-      <form id="choreForm" class="card-form" autocomplete="off">
-        <input id="choreText" type="text" maxlength="80" placeholder="מטלה חדשה, למשל לתלות כביסה">
-        <div class="form-row">
-          <select id="choreWho" aria-label="למי"></select>
-          <input id="choreDue" type="date" aria-label="עד מתי">
-          <select id="choreRepeat" aria-label="חוזרת">
-            <option value="">פעם אחת</option>
-            <option value="daily">כל יום</option>
-            <option value="weekly">כל שבוע</option>
-            <option value="every:14">כל שבועיים</option>
-            <option value="monthly">כל חודש</option>
-          </select>
-        </div>
-        <button type="submit" class="btn primary wide">הוספת מטלה</button>
-      </form>
-      <div id="choreList"></div>
-      <p class="hint">הבוט מזכיר מטלות בטלגרם, בין 08:00 ל 21:00.</p>
-    </div>
-
-    <!-- לשונית יומן -->
-    <div id="tab-cal" class="tab hidden">
-      <form id="eventForm" class="card-form" autocomplete="off">
-        <input id="evTitle" type="text" maxlength="120" placeholder="אירוע חדש, למשל ארוחה אצל ההורים">
-        <div class="form-row">
-          <input id="evDate" type="date" aria-label="תאריך">
-          <input id="evStart" type="time" aria-label="שעה (לא חובה)">
-        </div>
-        <div id="evCalRow" class="seg">
-          <label><input type="radio" name="evCal" value="mine" checked> 📅 היומן שלי</label>
-          <label><input type="radio" name="evCal" value="shared"> 👫 היומן המשותף</label>
-        </div>
-        <button type="submit" class="btn primary wide">הוספה ליומן</button>
-      </form>
-      <div id="eventList"></div>
-    </div>
-
-    <!-- לשונית כסף -->
-    <div id="tab-money" class="tab hidden">
-      <div class="month-bar">
-        <button id="monthPrev" class="btn ghost" type="button" aria-label="החודש הקודם">›</button>
-        <b id="monthLabel"></b>
-        <button id="monthNext" class="btn ghost" type="button" aria-label="החודש הבא">‹</button>
-      </div>
-      <div id="budgetList" class="budgets"></div>
-      <p class="hint">היעדים נספרים רק לפי הוצאות שנרשמו בבוט או באתר.</p>
-
-      <form id="expForm" class="card-form" autocomplete="off">
-        <div class="form-row">
-          <input id="expAmount" type="number" inputmode="decimal" min="0" step="0.01" placeholder="סכום ₪">
-          <input id="expNote" type="text" maxlength="60" placeholder="איפה? למשל ויקטורי">
-        </div>
-        <div class="form-row">
-          <select id="expMain" aria-label="סעיף ראשי"></select>
-          <select id="expSub" aria-label="סעיף"></select>
-        </div>
-        <div class="form-row">
-          <select id="expPay" aria-label="אמצעי תשלום"></select>
-          <input id="expDate" type="date" aria-label="תאריך">
-        </div>
-        <button type="submit" class="btn primary wide">רישום הוצאה</button>
-      </form>
-
-      <section class="export-box">
-        <div class="section-title">📤 העברה לכלי ההוצאות</div>
-        <p class="hint">כל כפתור מעתיק את ההוצאות של אמצעי תשלום אחד. בכלי: ייבוא, בוחרים את אותו אמצעי תשלום, מדביקים, קוראים ומאשרים.</p>
-        <div id="exportBtns"></div>
-      </section>
-
-      <div class="section-title">ההוצאות של החודש</div>
-      <div id="expList"></div>
-    </div>
-
-    <div class="bottom-space"></div>
-
-    <nav id="tabs" class="tabs hidden">
-      <button type="button" data-tab="shop" class="on">🛒<span>קניות</span></button>
-      <button type="button" data-tab="chores">📋<span>מטלות</span></button>
-      <button type="button" data-tab="cal">📅<span>יומן</span></button>
-      <button type="button" data-tab="money">💰<span>כסף</span></button>
-    </nav>
-  </section>
-
-  <!-- תפריט פעולות לפריט -->
-  <div id="sheet" class="overlay hidden">
-    <div class="sheet">
-      <div id="sheetTitle" class="sheet-title"></div>
-      <button id="sheetEdit" class="sheet-btn" type="button">✏️ חנות, מותג וכמות</button>
-      <button id="sheetMissing" class="sheet-btn" type="button">🔄 חסר במדף, מה לקחת במקום?</button>
-      <label class="sheet-btn" for="photoInput">📷 צילום או תמונה למוצר</label>
-      <input id="photoInput" type="file" accept="image/*" class="hidden">
-      <button id="sheetDelete" class="sheet-btn danger-text" type="button">🗑️ מחיקה מהרשימה</button>
-      <button id="sheetClose" class="sheet-btn muted" type="button">סגירה</button>
-    </div>
+  <div id="app" class="app hidden">
+    <header class="bar"><b id="title">הבית שלנו</b><span id="sync" class="sync wait"><i></i><span id="syncT">מתעדכן...</span></span></header>
+    <main class="scr" id="scr"></main>
+    <button class="fab" id="fab" type="button" aria-label="הוספה"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+    <nav class="nav" id="nav"></nav>
+    <div class="sheet" id="sheet"><div class="pan" id="pan" role="dialog" aria-modal="true"></div></div>
+    <div class="imgbox hidden" id="imgBox"><img id="imgBig" alt="תמונת המוצר"></div>
+    <input id="photoInput" type="file" accept="image/*" capture="environment" class="hidden">
+    <div class="toast hidden" id="toast" role="status"><span id="toastT"></span><button id="undo" type="button" class="hidden">ביטול</button></div>
   </div>
-
-  <!-- חלופה למוצר חסר -->
-  <div id="altBox" class="overlay hidden">
-    <div class="dialog">
-      <div class="dialog-title">חלופה מומלצת</div>
-      <div id="altBody" class="alt-body"></div>
-      <div id="altActions" class="dialog-actions">
-        <button id="altReplace" class="btn primary" type="button">להחליף ברשימה</button>
-        <button id="altAsk" class="btn" type="button">לשאול בהודעה</button>
-        <button id="altClose" class="btn ghost" type="button">סגירה</button>
-      </div>
-    </div>
-  </div>
-
-  <!-- עריכת פריט -->
-  <div id="editBox" class="overlay hidden">
-    <form id="editForm" class="dialog" autocomplete="off">
-      <div id="editTitle" class="dialog-title"></div>
-      <label class="field">שם המוצר<input id="editName" type="text" maxlength="80" required></label>
-      <label class="field">חנות<select id="editStore"></select></label>
-      <label class="field">מותג<input id="editBrand" type="text" maxlength="40"></label>
-      <label class="field">כמות<input id="editQty" type="text" maxlength="20"></label>
-      <div class="dialog-actions">
-        <button type="submit" class="btn primary">שמירה</button>
-        <button id="editClose" type="button" class="btn ghost">ביטול</button>
-      </div>
-    </form>
-  </div>
-
-  <!-- עריכת אירוע ביומן -->
-  <div id="evEditBox" class="overlay hidden">
-    <form id="evEditForm" class="dialog" autocomplete="off">
-      <div id="evEditTitle" class="dialog-title">עריכת אירוע</div>
-      <label class="field">שם<input id="evEditName" type="text" maxlength="120" required></label>
-      <label class="field">תאריך<input id="evEditDate" type="date" required></label>
-      <label class="field-check"><input id="evEditAllDay" type="checkbox"> כל היום</label>
-      <div id="evEditTimes" class="row2">
-        <label class="field">מ<input id="evEditStart" type="time"></label>
-        <label class="field">עד<input id="evEditEnd" type="time"></label>
-      </div>
-      <label class="field">צבע<select id="evEditColor"></select></label>
-      <p id="evEditGuests" class="small muted hidden"></p>
-      <div class="dialog-actions">
-        <button type="submit" class="btn primary">שמירה</button>
-        <button id="evEditDelete" type="button" class="btn danger">🗑 מחיקה</button>
-        <button id="evEditClose" type="button" class="btn ghost">ביטול</button>
-      </div>
-    </form>
-  </div>
-
-  <!-- מה קונים בדרך כלל -->
-  <div id="freqBox" class="overlay hidden">
-    <div class="sheet">
-      <div class="sheet-title">⭐ מה שאתם קונים בדרך כלל</div>
-      <div id="freqList" class="freq-list"></div>
-      <button id="freqClose" class="sheet-btn muted" type="button">סגירה</button>
-    </div>
-  </div>
-
-  <!-- אחרי העתקה לכלי ההוצאות -->
-  <div id="copyBox" class="overlay hidden">
-    <div class="dialog">
-      <div class="dialog-title">📋 הועתק</div>
-      <div id="copyBody" class="alt-body"></div>
-      <ol class="steps">
-        <li>לפתוח את הכלי "הוצאות ודייט פיננסי" בחודש הנכון</li>
-        <li>ללשונית ייבוא, ולבחור את אותו אמצעי תשלום</li>
-        <li>להדביק בתיבת הטקסט וללחוץ על קריאה</li>
-        <li>לבדוק את הסעיפים ולאשר</li>
-      </ol>
-      <textarea id="copyText" class="copy-text" readonly rows="4"></textarea>
-      <div class="dialog-actions">
-        <button id="copyDone" class="btn primary" type="button">הדבקתי, לסמן כהועבר</button>
-        <button id="copyClose" class="btn ghost" type="button">עוד לא</button>
-      </div>
-    </div>
-  </div>
-
-  <!-- תצוגת תמונה -->
-  <div id="imgBox" class="overlay hidden">
-    <img id="imgBig" alt="">
-  </div>
-
-  <div id="toast" class="toast hidden"></div>
 
   <script src="config.js"></script>
-  <script src="app.js"></script>
+  <script src="app.js?v=2"></script>
 </body>
 </html>
