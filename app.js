@@ -1,4 +1,5 @@
-/* אתר הבית, גרסה 2: מסך "היום", קניות עם קבועים, ומטלות לעריכה.
+/* אתר הבית, גרסה 3: מסך "היום", קניות עם קבועים, רשימות (משימות הבית ופתקים),
+   יומן (יום, שבוע, חודש) עם סימון בוצע, הגדרות התראות בבוט ותנועה חדשה.
    נפתח מיד ממה ששמור בטלפון, ומתרענן ברקע מול הגיליון. */
 (function () {
   'use strict';
@@ -22,7 +23,13 @@
     down: '<path d="M6 9l6 6 6-6"/>',
     cam: '<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>',
     img: '<rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-8 9"/>',
-    swap: '<path d="M7 7h11l-3-3M17 17H6l3 3"/>'
+    swap: '<path d="M7 7h11l-3-3M17 17H6l3 3"/>',
+    list: '<path d="M9 6h11M9 12h11M9 18h11"/><path d="M4 6l1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2"/>',
+    cal: '<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/>',
+    note: '<path d="M6 3h9l4 4v14H6z"/><path d="M9 12h7M9 16h5"/>',
+    wallet: '<rect x="3" y="6" width="18" height="14" rx="3"/><path d="M3 10h18M16 15h2"/>',
+    arrow: '<path d="M9 6l6 6-6 6"/>',
+    arrowb: '<path d="M15 6l-6 6 6 6"/>'
   };
   const ic = (k) => '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">' + P[k] + '</svg>';
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -30,6 +37,8 @@
   const CE = { 'ירקות ופירות': '🥬', 'מוצרי חלב וביצים': '🥛', 'לחם ומאפים': '🍞', 'בשר עוף ודגים': '🍗', 'קפואים': '🧊', 'יבשים ושימורים': '🥫', 'תבלינים ורטבים': '🧂', 'חטיפים ומתוקים': '🍫', 'משקאות': '🥤', 'ניקיון ובית': '🧽', 'טואלטיקה ופארם': '🧴', 'חיות מחמד': '🐾', 'כלי בית וחד פעמי': '🍽️', 'כלי עבודה ותיקונים': '🔧', 'אלקטרוניקה וחשמל': '🔌', 'אחר': '📌' };
   const REPEATS = [['', 'פעם אחת'], ['daily', 'כל יום'], ['weekly', 'כל שבוע'], ['every:14', 'כל שבועיים'], ['monthly', 'כל חודש'], ['yearly', 'כל שנה']];
   const DAYS = ['ראשון', 'שני', 'שלישי', 'רביעי', 'חמישי', 'שישי', 'שבת'];
+  const DN = ['א', 'ב', 'ג', 'ד', 'ה', 'ו', 'ש'];
+  const MN = ['ינואר', 'פברואר', 'מרץ', 'אפריל', 'מאי', 'יוני', 'יולי', 'אוגוסט', 'ספטמבר', 'אוקטובר', 'נובמבר', 'דצמבר'];
 
   function store(op, key, val) {
     try {
@@ -45,6 +54,9 @@
   let D = null; // הנתונים מהשרת
   let listId = store('get', LIST_KEY) || '';
   let tab = store('get', TAB_KEY) || 'today';
+  if (tab === 'chores') tab = 'lists';
+  let calView = 'week', calSel = '', calF = 'all', openList = null;
+  let CAL = null, calLoading = false; // אירועי היומן בטווח שמוצג
   let shopView = 'list', storeF = '', regEdit = false, cartOpen = false, choreF = 'all';
   let busy = 0, pollTimer = null, failures = 0, loading = false, again = false;
   let sheetItem = null;
@@ -129,6 +141,7 @@
         store('set', LIST_KEY, listId);
         saveCache();
         draw();
+        if (D.admin) loadPlus().catch(() => {});
       } else again = true;
       failures = 0;
       setSync(busy ? 'wait' : 'ok');
@@ -136,6 +149,34 @@
       loading = false;
       if (again && busy === 0) { again = false; load().catch(() => {}); }
     }
+  }
+
+  /** פתקים, הגדרות ומי יצר כל מטלה, ובמקביל היומן של הטווח שמוצג */
+  async function loadPlus() {
+    const [p, c] = await Promise.all([api('plus'), api('calRange', calRangeFor())]);
+    if (busy) return;
+    if (p && p.ok) { D.plus = p; saveCache(); }
+    if (c && c.ok) CAL = c;
+    draw();
+  }
+
+  function calRangeFor() {
+    const sel = calSel || today();
+    if (tab !== 'cal' || calView === 'day' || calView === 'week') { const st = addDays(sel, -dow(sel)); return { from: st < today() ? st : today(), to: addDays(st, 6) > today() ? addDays(st, 6) : today() }; }
+    const [y, m] = sel.split('-').map(Number);
+    const first = ds(new Date(y, m - 1, 1, 12));
+    const st = addDays(first, -dow(first));
+    return { from: st, to: addDays(st, 41) };
+  }
+
+  async function fetchCal() {
+    if (!isAdmin() || calLoading) return;
+    const r = calRangeFor();
+    if (CAL && CAL.from <= r.from && CAL.to >= r.to) return;
+    calLoading = true;
+    try { const c = await api('calRange', r); if (c && c.ok) CAL = c; } catch (e) { toast('לא הצלחתי לטעון את היומן'); }
+    calLoading = false;
+    draw();
   }
 
   function schedulePoll() {
@@ -233,6 +274,11 @@
   const repName = (r) => { const x = REPEATS.find((q) => q[0] === r); if (x) return x[1]; const m = /^every:(\d+)$/.exec(r || ''); return m ? 'כל ' + m[1] + ' ימים' : ''; };
   const inList = (name) => openItems().some((i) => i.name.trim() === name.trim());
   const choresDue = () => chores().filter((c) => c.due && c.due <= today());
+  const PL = () => (D && D.plus) || {};
+  const notes = () => PL().notes || [];
+  const calEvs = (k) => (CAL && CAL.from <= k && CAL.to >= k ? CAL.events.filter((e) => e.date === k && (calF === 'all' || e.cal === calF)) : null);
+  const calCls = (e) => e.cal === 'shared' ? 'k-sh' : 'k-mi';
+  function dayLabel(k) { return pretty(k); }
 
   /* ---------- מסכים ---------- */
   function drawNav() {
@@ -240,14 +286,16 @@
     $('nav').classList.toggle('hidden', !isAdmin());
     if (!isAdmin()) return;
     const late = choresDue().length;
-    const T = [['today', 'home', 'היום'], ['shop', 'cart', 'קניות'], ['chores', 'chore', 'מטלות']];
-    $('nav').innerHTML = T.map(([k, i, n]) => '<button type="button" data-t="' + k + '" class="' + (tab === k ? 'on' : '') + '"' + (tab === k ? ' aria-current="page"' : '') + '>' + ic(i) + n + (k === 'chores' && late ? '<em>' + late + '</em>' : '') + '</button>').join('');
+    const T = [['today', 'home', 'היום'], ['shop', 'cart', 'קניות'], ['lists', 'list', 'רשימות'], ['cal', 'cal', 'יומן']];
+    $('nav').innerHTML = T.map(([k, i, n]) => '<button type="button" data-t="' + k + '" class="' + (tab === k ? 'on' : '') + '"' + (tab === k ? ' aria-current="page"' : '') + '>' + ic(i) + n + (k === 'lists' && late ? '<em>' + late + '</em>' : '') + '</button>').join('');
   }
 
   function choreRow(c) {
     const t = today();
     const late = c.due && c.due < t;
-    const meta = [whoName(c.who), late ? 'באיחור, ' + pretty(c.due) : (c.due && c.due !== t ? pretty(c.due) : ''), c.time, c.repeat ? repName(c.repeat) : ''].filter(Boolean).join(' · ');
+    const by = (PL().by || {})[c.id];
+    const byP = by && by !== me() ? people().find((p) => p.phone === by) : null;
+    const meta = [whoName(c.who), late ? 'באיחור, ' + pretty(c.due) : (c.due && c.due !== t ? pretty(c.due) : ''), c.time, c.repeat ? repName(c.repeat) : '', byP ? 'מ' + byP.name : ''].filter(Boolean).join(' · ');
     return '<div class="row' + (late ? ' late' : '') + '"><button type="button" class="chk sq" data-done="' + esc(c.id) + '" aria-label="סימון שבוצע: ' + esc(c.text) + '">' + ic('check') + '</button>' +
       '<button type="button" class="main" data-ce="' + esc(c.id) + '">' + esc(c.text) + '<small>' + esc(meta) + '</small></button></div>';
   }
@@ -267,14 +315,14 @@
     const [, mm, dd] = t.split('-').map(Number);
     const td = choresDue().sort((a, b) => (a.due + (a.time || '99')) < (b.due + (b.time || '99')) ? -1 : 1);
     const op = openItems();
-    const evs = D.events || [];
+    const evs = calEvsAll(t) || D.events || [];
     let s = '<h2>' + hi + (name ? ', ' + esc(name) : '') + '</h2><p class="hello">יום ' + DAYS[dow(t)] + ' ' + dd + '.' + mm + '</p>';
     s += '<div class="cnt"><button type="button" class="c-cal" data-go="todayCal"><b>' + evs.length + '</b><span>ביומן היום</span></button>' +
-      '<button type="button" class="c-chore" data-t="chores"><b>' + td.length + '</b><span>מטלות להיום</span></button>' +
+      '<button type="button" class="c-chore" data-ol="home"><b>' + td.length + '</b><span>מטלות להיום</span></button>' +
       '<button type="button" class="c-shop" data-t="shop"><b>' + op.length + '</b><span>חסר בבית</span></button></div>';
     s += '<h3 id="todayCal">ביומן היום</h3>';
-    s += evs.length ? '<div class="list">' + evs.map((e) => '<div class="row"><time>' + esc(e.allDay ? 'כל היום' : e.start) + '</time><span class="dot" data-c="' + esc(e.color || '') + '"></span><div class="main">' + esc(e.title) + '<small>' + esc((e.end ? 'עד ' + e.end + ' · ' : '') + (e.cal === 'shared' ? 'יומן משותף' : 'היומן שלי')) + '</small></div></div>').join('') + '</div>' : '<div class="empty">אין אירועים היום</div>';
-    s += '<h3>מטלות להיום<button type="button" data-t="chores">לכל המטלות</button></h3>';
+    s += evs.length ? '<div class="list">' + evs.map(evRow).join('') + '</div>' : '<div class="empty">אין אירועים היום</div>';
+    s += '<h3>מטלות להיום<button type="button" data-ol="home">לכל המטלות</button></h3>';
     s += td.length ? '<div class="list">' + td.map(choreRow).join('') + '</div>' : '<div class="empty">אין מטלות להיום</div>';
     s += '<h3>ברשימת הקניות<button type="button" data-t="shop">לרשימה</button></h3>';
     s += op.length ? '<div class="pills">' + op.slice(0, 8).map((i) => '<span>' + esc(i.name) + '</span>').join('') + (op.length > 8 ? '<span>ועוד ' + (op.length - 8) + '</span>' : '') + '</div>' : '<div class="empty">הרשימה ריקה</div>';
@@ -325,28 +373,123 @@
 
   function drawChores() {
     const pt = partner();
+    let s0 = '<button type="button" class="back" data-back="1">' + ic('arrow') + 'לכל הרשימות</button><h2 class="mb12">משימות הבית</h2>';
     const F = [['all', 'הכל'], [me(), 'שלי']].concat(pt ? [[pt.phone, 'של ' + pt.name]] : []).concat([['both', 'משותף']]);
-    let s = '<div class="chips">' + F.map(([k, n]) => '<button type="button" data-cf="' + esc(k) + '" class="' + (choreF === k ? 'on' : '') + '">' + esc(n) + '</button>').join('') + '</div>';
+    let s = s0 + '<div class="chips">' + F.map(([k, n]) => '<button type="button" data-cf="' + esc(k) + '" class="' + (choreF === k ? 'on' : '') + '">' + esc(n) + '</button>').join('') + '</div>';
     const t = today(), week = addDays(t, 7), tom = addDays(t, 1);
     const list = chores().filter((c) => choreF === 'all' || c.who === choreF).sort((a, b) => ((a.due || '9') + (a.time || '99')) < ((b.due || '9') + (b.time || '99')) ? -1 : 1);
     const G = [['באיחור', (c) => c.due && c.due < t], ['היום', (c) => c.due === t], ['מחר', (c) => c.due === tom], ['השבוע', (c) => c.due > tom && c.due <= week], ['בהמשך', (c) => !c.due || c.due > week]];
     if (!list.length) s += '<div class="empty">אין מטלות פתוחות</div>';
     G.forEach(([n, f]) => { const g = list.filter(f); if (g.length) s += '<div class="cat">' + n + '</div><div class="list">' + g.map(choreRow).join('') + '</div>'; });
+    const done = (PL().done || []).filter((c) => !c.open && (choreF === 'all' || c.who === choreF));
+    if (done.length) s += '<div class="cat">בוצעו השבוע (' + done.length + ')</div><div class="list">' + done.slice(-15).reverse().map((c) => '<div class="row bought"><span class="chk sq on">' + ic('check') + '</span><span class="main">' + esc(c.text) + '<small>' + esc(whoName(c.who) + ' · ' + pretty(c.at)) + '</small></span></div>').join('') + '</div>';
     s += '<p class="note">הבוט ממשיך להזכיר מטלות בטלגרם כמו קודם.</p>';
     return s;
+  }
+
+  /* ---------- רשימות ---------- */
+  function drawLists() {
+    if (openList === 'home') return drawChores();
+    if (openList && openList.indexOf('n:') === 0) return drawNote();
+    const open = chores(), late = choresDue().filter((c) => c.due < today()).length;
+    const done = (PL().done || []).filter((c) => !c.open).length;
+    const pct = open.length + done ? Math.round(done * 100 / (open.length + done)) : 0;
+    let s = '<div class="list"><button type="button" class="lc c-chore" data-ol="home"><span class="ico">' + ic('chore') + '</span><span class="tx"><b>משימות הבית</b><small>' + (late ? '<em>' + late + ' באיחור</em> · ' : '') + open.length + ' פתוחות · ' + done + ' בוצעו השבוע</small><span class="prog"><i data-w="' + pct + '"></i></span></span></button>';
+    notes().forEach((n) => {
+      const first = String(n.body || '').split('\n').filter(Boolean)[0] || 'ריק';
+      s += '<button type="button" class="lc c-shop" data-ol="n:' + esc(n.id) + '"><span class="ico">' + ic('note') + '</span><span class="tx"><b>' + esc(n.title) + '</b><small>' + esc(first) + '</small></span>' + (n.shared ? '' : '<span class="tagp">רק אני</span>') + '</button>';
+    });
+    s += '</div><button type="button" class="ghost mt12" id="noteNew">' + ic('plus') + 'פתק חדש</button>';
+    s += '<p class="note">המשימות האישיות נשארות ב Todoist. בבוט: "פתק לסופ״ש: לבדוק סרט" מוסיף שורה לפתק.</p>';
+    return s;
+  }
+
+  function drawNote() {
+    const id = openList.slice(2);
+    const n = notes().find((x) => x.id === id) || (id.indexOf('tmp') === 0 ? { id: id, title: 'פתק חדש', body: '', shared: true } : null);
+    if (!n) { openList = null; return drawLists(); }
+    return '<button type="button" class="back" data-back="1">' + ic('arrow') + 'לכל הרשימות</button>' +
+      '<input class="ttl" id="nt" maxlength="60" value="' + esc(n.title) + '" aria-label="שם הפתק">' +
+      '<textarea id="nb" aria-label="תוכן הפתק" maxlength="20000">' + esc(n.body) + '</textarea>' +
+      '<div class="st"><span class="tx">פתק משותף<small>' + (n.shared ? 'שניכם רואים ועורכים' : 'רק אתה רואה אותו') + '</small></span><button type="button" class="tog" role="switch" aria-checked="' + !!n.shared + '" id="nsh" aria-label="פתק משותף"></button></div>' +
+      '<div class="two"><button type="button" class="go" id="nsave">שמירה</button><button type="button" class="del" id="delB">מחיקה</button></div>';
+  }
+
+  /* ---------- יומן ---------- */
+  function calEvsAll(k) { return CAL && CAL.from <= k && CAL.to >= k ? CAL.events.filter((e) => e.date === k) : null; }
+
+  function evRow(e) {
+    const sub = (e.allDay ? 'כל היום' : (e.end ? 'עד ' + e.end : '')) + ' · ' + (e.cal === 'shared' ? 'יומן משותף' : 'היומן שלי') + (e.done === 'no' ? ' · לא בוצע' : '');
+    const chk = e.key ? '<button type="button" class="chk' + (e.done === 'yes' ? ' on' : '') + '" data-evd="' + esc(e.key) + '" aria-label="' + (e.done === 'yes' ? 'ביטול הסימון: ' : 'סימון שבוצע: ') + esc(e.title) + '">' + ic('check') + '</button>' : '';
+    return '<div class="row ev ' + calCls(e) + (e.done === 'yes' ? ' done' : '') + (e.allDay ? ' allday' : '') + '">' + chk +
+      '<time>' + esc(e.allDay ? 'כל היום' : e.start) + '</time><span class="dot" data-c="' + esc(e.color || '') + '"></span>' +
+      (e.key ? '<button type="button" class="main" data-ev="' + esc(e.key + '|' + e.date) + '">' : '<div class="main">') + esc(e.title) + '<small' + (e.done === 'no' ? ' class="redt"' : '') + '>' + esc(sub) + '</small>' + (e.key ? '</button>' : '</div>') + '</div>';
+  }
+
+  function weekStrip(sel) {
+    const st = addDays(sel, -dow(sel));
+    let s = '<div class="wk">';
+    for (let i = 0; i < 7; i++) {
+      const k = addDays(st, i), evs = calEvs(k) || [];
+      s += '<button type="button" data-sel="' + k + '" class="' + (k === today() ? 'tod ' : '') + (k === sel ? 'sel' : '') + '" aria-label="' + esc(pretty(k)) + '">' + DN[i] + '<b>' + Number(k.slice(8)) + '</b><span class="dots">' + evs.slice(0, 3).map((e) => '<i class="' + calCls(e) + '"></i>').join('') + '</span></button>';
+    }
+    return s + '</div>';
+  }
+
+  function drawCal() {
+    const sel = calSel || today();
+    const r = calRangeFor();
+    const ready = CAL && CAL.from <= r.from && CAL.to >= r.to;
+    if (!ready) fetchCal();
+    let s = '<div class="seg s3">' + [['day', 'יום'], ['week', 'שבוע'], ['month', 'חודש']].map(([k, n]) => '<button type="button" data-cv="' + k + '" class="' + (calView === k ? 'on' : '') + '">' + n + '</button>').join('') + '</div>';
+    const [y, m] = sel.split('-').map(Number);
+    const st = addDays(sel, -dow(sel)), en = addDays(st, 6);
+    const title = calView === 'month' ? MN[m - 1] + ' ' + y : calView === 'day' ? pretty(sel) : Number(st.slice(8)) + '.' + Number(st.slice(5, 7)) + ' עד ' + Number(en.slice(8)) + '.' + Number(en.slice(5, 7));
+    s += '<div class="calhead"><button type="button" data-cm="-1" aria-label="הקודם">' + ic('arrow') + '</button><b>' + esc(title) + '</b><button type="button" data-cm="1" aria-label="הבא">' + ic('arrowb') + '</button></div>';
+    s += '<div class="chips">' + [['all', 'הכל'], ['shared', 'משותף'], ['mine', 'שלי']].map(([k, n]) => '<button type="button" data-kf="' + k + '" class="' + (calF === k ? 'on' : '') + '">' + n + '</button>').join('') + (sel !== today() ? '<button type="button" data-sel="' + today() + '">חזרה להיום</button>' : '') + '</div>';
+    if (!ready) return s + '<div class="empty">טוען את היומן...</div>';
+    if (calView === 'month') {
+      const first = ds(new Date(y, m - 1, 1, 12));
+      const ms = addDays(first, -dow(first));
+      s += '<div class="mon">' + DN.map((n) => '<span class="h">' + n + '</span>').join('');
+      for (let i = 0; i < 42; i++) {
+        const k = addDays(ms, i);
+        if (i >= 35 && Number(k.slice(5, 7)) !== m) break;
+        const evs = calEvs(k) || [];
+        s += '<button type="button" data-md="' + k + '" class="' + (Number(k.slice(5, 7)) !== m ? 'out ' : '') + (k === today() ? 'tod' : '') + '" aria-label="' + esc(pretty(k)) + '">' + Number(k.slice(8)) + '<span class="dots">' + evs.slice(0, 4).map((e) => '<i class="' + calCls(e) + '"></i>').join('') + '</span></button>';
+      }
+      return s + '</div><p class="note">לוחצים על יום כדי לראות אותו</p>';
+    }
+    s += weekStrip(sel);
+    if (calView === 'day') {
+      const evs = calEvs(sel) || [];
+      return s + '<div class="dayh' + (sel === today() ? ' tod' : '') + '">' + esc(pretty(sel)) + '</div>' + (evs.length ? '<div class="list">' + evs.map(evRow).join('') + '</div>' : '<div class="empty">אין אירועים ביום הזה</div>');
+    }
+    let any = false;
+    for (let i = 0; i < 7; i++) {
+      const k = addDays(st, i), evs = calEvs(k) || [];
+      if (!evs.length) continue;
+      any = true;
+      s += '<div class="dayh' + (k === today() ? ' tod' : '') + '">' + esc(pretty(k)) + '</div><div class="list">' + evs.map(evRow).join('') + '</div>';
+    }
+    return s + (any ? '' : '<div class="empty mt12">אין אירועים בשבוע הזה</div>') + '<p class="note">שינוי שעה, שם או מחיקה של אירוע עושים בבוט, כמו קודם.</p>';
   }
 
   function draw() {
     if (!D) return;
     if (!isAdmin()) tab = 'shop';
     drawNav();
-    $('scr').innerHTML = tab === 'today' ? drawToday() : tab === 'shop' ? drawShop() : drawChores();
-    $('title').textContent = tab === 'today' ? 'הבית שלנו' : tab === 'shop' ? (isAdmin() ? 'קניות' : (D.listName || 'קניות')) : 'מטלות';
+    if (tab === 'lists' && openList && openList.indexOf('n:') === 0 && document.activeElement && /^(nt|nb)$/.test(document.activeElement.id)) return; // לא מוחקים טקסט באמצע כתיבה
+    $('scr').innerHTML = tab === 'today' ? drawToday() : tab === 'shop' ? drawShop() : tab === 'cal' ? drawCal() : drawLists();
+    $('title').textContent = tab === 'today' ? 'הבית שלנו' : tab === 'shop' ? (isAdmin() ? 'קניות' : (D.listName || 'קניות')) : tab === 'cal' ? 'יומן' : 'רשימות';
+    $('gear').classList.toggle('hidden', !isAdmin());
+    $('scr').querySelectorAll('[data-w]').forEach((el) => { el.style.width = Math.max(0, Math.min(100, Number(el.dataset.w) || 0)) + '%'; });
     if (sheetItem && $('sheet').classList.contains('open') && !items().some((i) => i.id === sheetItem.id)) closeSheet();
   }
 
   function setTab(t) {
     tab = t;
+    openList = null;
     store('set', TAB_KEY, t);
     draw();
     window.scrollTo(0, 0);
@@ -482,9 +625,152 @@
   }
 
   function pickSheet() {
-    openSheet('<h2>מה להוסיף?</h2><div class="pick"><button type="button" id="pItem" class="c-shop"><span class="av">' + ic('cart') + '</span>מוצר לקניות</button><button type="button" id="pChore" class="c-chore"><span class="av">' + ic('chore') + '</span>מטלה</button></div>', () => {
+    openSheet('<h2>מה להוסיף?</h2><div class="pick"><button type="button" id="pItem" class="c-shop"><span class="av">' + ic('cart') + '</span>מוצר לקניות</button><button type="button" id="pChore" class="c-chore"><span class="av">' + ic('chore') + '</span>מטלה</button>' +
+      '<button type="button" id="pEv" class="c-cal"><span class="av">' + ic('cal') + '</span>אירוע</button><button type="button" id="pNote" class="c-shop"><span class="av">' + ic('note') + '</span>פתק</button>' +
+      '<button type="button" id="pTx" class="c-tx"><span class="av">' + ic('wallet') + '</span>הוצאה או הכנסה</button></div>', () => {
       $('pItem').addEventListener('click', () => itemSheet(null));
       $('pChore').addEventListener('click', () => choreSheet(null));
+      $('pEv').addEventListener('click', () => eventSheet());
+      $('pNote').addEventListener('click', () => { closeSheet(); newNote(); });
+      $('pTx').addEventListener('click', () => txSheet());
+    });
+  }
+
+  /* ---------- אירוע, פתק, תנועה והגדרות ---------- */
+  function eventSheet() {
+    const d0 = calSel && calSel >= today() ? calSel : today();
+    openSheet('<h2>אירוע חדש</h2><form class="f" id="ef" autocomplete="off"><label>שם האירוע<input id="eT" maxlength="120"></label>' +
+      '<div class="two"><label>תאריך<input type="date" id="eD" value="' + d0 + '"></label><label>שעה<input type="time" id="eS" value="18:00"></label></div>' +
+      '<label class="chk2"><input type="checkbox" id="eA"><span>כל היום</span></label>' +
+      '<label>לאיזה יומן' + segBtns('eC', [['shared', 'משותף'], ['mine', 'שלי']], 'shared') + '</label>' +
+      '<button class="go" type="submit">הוספה ליומן</button></form>', () => {
+      bindSeg('eC');
+      $('ef').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const title = $('eT').value.trim();
+        if (!title) { $('eT').focus(); return; }
+        const all = $('eA').checked, st = $('eS').value;
+        const v = { title: title, date: $('eD').value || today(), start: all ? '' : st, end: '', cal: segVal('eC') === 'mine' ? 'mine' : 'shared' };
+        if (!all && st) { const [h, mi] = st.split(':').map(Number); v.end = pad(Math.min(23, h + 1)) + ':' + pad(mi); }
+        closeSheet();
+        act('eventAdd', v, null, 'האירוע נוסף ליומן').then(() => { CAL = null; fetchCal(); }).catch(() => {});
+      });
+    });
+  }
+
+  function eventInfo(key, date) {
+    const e = (calEvsAll(date) || []).find((x) => x.key === key);
+    if (!e) return;
+    openSheet('<h2>' + esc(e.title) + '</h2><div class="f"><p class="evinfo">' + esc(pretty(e.date) + ' · ' + (e.allDay ? 'כל היום' : e.start + (e.end ? ' עד ' + e.end : '')) + ' · ' + (e.cal === 'shared' ? 'יומן משותף' : 'היומן שלי')) + '</p>' +
+      '<label>איך זה הלך?' + segBtns('eSt', [['yes', 'בוצע'], ['no', 'לא בוצע'], ['', 'עוד לא']], e.done || '') + '</label>' +
+      '<button class="go" type="button" id="eSave">שמירה</button><p class="note">שינוי שעה, שם או מחיקה נשארים בבוט, כמו קודם</p></div>', () => {
+      bindSeg('eSt');
+      $('eSave').addEventListener('click', () => { const v = segVal('eSt'); closeSheet(); markEv(e, v); });
+    });
+  }
+
+  function markEv(e, v) {
+    const before = e.done || '';
+    act('evMark', { key: e.key, status: v, title: e.title, date: e.date }, () => { e.done = v; }, v === 'yes' ? 'סומן שבוצע' : v === 'no' ? 'סומן שלא בוצע' : 'הסימון בוטל', () => {
+      act('evMark', { key: e.key, status: before, title: e.title, date: e.date }, () => { e.done = before; }, 'בוטל').catch(() => {});
+    }).catch(() => {});
+  }
+
+  function newNote() {
+    tab = 'lists';
+    store('set', TAB_KEY, tab);
+    openList = 'n:tmp' + Date.now();
+    draw();
+    const t = $('nt');
+    if (t) { t.focus(); t.select(); }
+  }
+
+  function saveNote() {
+    const id = openList.slice(2);
+    const title = $('nt').value.trim() || 'פתק';
+    const body = $('nb').value;
+    const shared = $('nsh').getAttribute('aria-checked') === 'true';
+    const isNew = id.indexOf('tmp') === 0;
+    openList = null;
+    act('noteSave', { id: isNew ? '' : id, title: title, body: body, shared: shared }, () => {
+      D.plus = D.plus || {};
+      D.plus.notes = (D.plus.notes || []).filter((n) => n.id !== id);
+      D.plus.notes.unshift({ id: id, title: title, body: body, shared: shared, mine: true });
+    }, 'הפתק נשמר').catch(() => {});
+  }
+
+  function txSheet() {
+    const P2 = PL();
+    const cats = P2.cats || {}, pays = P2.pays || [];
+    if (!pays.length) { toast('עוד טוען, כדאי לנסות שוב בעוד רגע'); return; }
+    const cday = (P2.settings || {}).chargeDay || 2;
+    let type = 'הוצאה', main = '', sub = '', mo = 0;
+    openSheet('<h2>תנועה חדשה</h2><form class="f" id="xf" autocomplete="off">' +
+      segBtns('xT', [['הכנסה', 'הכנסה'], ['הוצאה', 'הוצאה'], ['קבועה', 'הוראת קבע']], 'הוצאה') +
+      '<div class="amt"><span>₪</span><input id="xA" inputmode="decimal" placeholder="0" aria-label="סכום"></div>' +
+      '<label>תיאור<input id="xN" maxlength="60" placeholder="למשל ויקטורי"></label>' +
+      '<label>קטגוריה<div id="xM"></div><div id="xS"></div></label>' +
+      '<label>של מי' + segBtns('xW', [['tomer', 'תומר'], ['sofi', 'סופי'], ['both', 'משותף']], 'both') + '</label>' +
+      '<div class="two"><label>אמצעי תשלום<select id="xP">' + opt(pays, pays[0]) + '</select></label><label>תאריך<input type="date" id="xD" value="' + today() + '"></label></div>' +
+      '<label class="chk2" id="xCW"><input type="checkbox" id="xC" checked><span>יורד באשראי<small>מה ' + cday + ' בחודש והלאה נרשם בחודש הבא</small></span></label>' +
+      '<label>חודש בדוח<div class="mrow"><button type="button" id="xMn" aria-label="חודש קודם">' + ic('arrow') + '</button><b id="xMo"></b><button type="button" id="xMp" aria-label="חודש הבא">' + ic('arrowb') + '</button></div></label>' +
+      '<button class="go" type="submit">שמירה</button></form>', () => {
+      const tKey = () => (type === 'הכנסה' ? 'הכנסה' : 'הוצאה');
+      const drawCats = () => {
+        const C = cats[tKey()] || {};
+        $('xM').innerHTML = '<div class="opts">' + Object.keys(C).map((m) => '<button type="button" data-m="' + esc(m) + '" class="' + (m === main ? 'on' : '') + '">' + esc(m) + '</button>').join('') + '</div>';
+        $('xS').innerHTML = main && C[main] ? '<div class="opts mt8">' + C[main].map((x) => '<button type="button" data-s="' + esc(x) + '" class="sm' + (x === sub ? ' on' : '') + '">' + esc(x) + '</button>').join('') + '</div>' : '';
+      };
+      const calc = () => {
+        const credit = /^אשראי/.test($('xP').value) && type !== 'הכנסה';
+        $('xCW').classList.toggle('hidden', !credit);
+        const d = $('xD').value || today();
+        const [yy, mm, dd] = d.split('-').map(Number);
+        const shift = credit && $('xC').checked && dd >= cday ? 1 : 0;
+        const md = new Date(yy, mm - 1 + shift + mo, 1, 12);
+        $('xMo').textContent = MN[md.getMonth()] + ' ' + md.getFullYear();
+        return md.getFullYear() + '-' + pad(md.getMonth() + 1);
+      };
+      drawCats(); calc();
+      $('xT').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; $('xT').querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b)); type = b.dataset.v; main = ''; sub = ''; drawCats(); calc(); });
+      bindSeg('xW');
+      $('xM').addEventListener('click', (e) => { const b = e.target.closest('[data-m]'); if (!b) return; main = b.dataset.m; sub = (cats[tKey()][main] || [])[0] || ''; drawCats(); });
+      $('xS').addEventListener('click', (e) => { const b = e.target.closest('[data-s]'); if (!b) return; sub = b.dataset.s; drawCats(); });
+      ['xP', 'xD', 'xC'].forEach((id) => $(id).addEventListener('change', () => { mo = 0; calc(); }));
+      $('xMn').addEventListener('click', () => { mo--; calc(); });
+      $('xMp').addEventListener('click', () => { mo++; calc(); });
+      $('xf').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const a = Number(String($('xA').value).replace(/[^\d.]/g, ''));
+        if (!(a > 0)) { $('xA').focus(); toast('חסר סכום'); return; }
+        if (!main || !sub) { toast('בוחרים קטגוריה'); return; }
+        const month = calc();
+        const v = { type: type === 'הכנסה' ? 'הכנסה' : 'הוצאה', kind: type === 'קבועה' ? 'קבועה' : 'משתנה', amount: a, main: main, sub: sub, pay: $('xP').value, date: $('xD').value || today(), month: month, note: $('xN').value.trim(), who: segVal('xW') || 'both' };
+        closeSheet();
+        act('txAdd', v, null, 'נרשם ₪' + a + ' ב' + sub + ', לדוח של ' + $('xMo').textContent).then((out) => { if (out && out.alerts && out.alerts.length) toast(out.alerts.join(' ')); }).catch(() => {});
+      });
+    });
+  }
+
+  function settingsSheet() {
+    const s = Object.assign({}, PL().settings || {});
+    if (!PL().settings) { toast('עוד טוען, כדאי לנסות שוב בעוד רגע'); return; }
+    const tg = (k) => '<button type="button" class="tog" role="switch" aria-checked="' + !!s[k] + '" data-tg="' + k + '" aria-label="הפעלה"></button>';
+    const times = (from, to) => { const a = []; for (let h = from; h <= to; h++) for (const m of ['00', '30']) a.push(pad(h) + ':' + m); return a; };
+    const sel = (k, arr) => '<select data-sv="' + k + '">' + opt(arr, String(s[k])) + '</select>';
+    const item = (k, ttl, sub, extra) => '<div class="st"><span class="tx">' + ttl + '<small>' + sub + '</small>' + (extra || '') + '</span>' + tg(k) + '</div>';
+    openSheet('<h2>הגדרות</h2>' +
+      '<div class="setg"><b>התראות בבוט בטלגרם</b>' +
+      item('soon', 'אירוע מתקרב', 'לפני כל אירוע ביומן', '<br>' + sel('soonMin', [['5', '5 דקות לפני'], ['10', '10 דקות לפני'], ['15', 'רבע שעה לפני'], ['30', 'חצי שעה לפני'], ['60', 'שעה לפני']])) +
+      item('end', 'סוף אירוע', 'עם כפתורים בוצע או לא בוצע') +
+      item('eod', 'סיכום סוף יום', 'מה נשאר פתוח היום, עם סימון בלחיצה', '<br>' + sel('eodAt', times(19, 23))) +
+      item('morn', 'משימות להיום', 'כל בוקר: יומן, משימות וקניות', '<br>' + sel('mornAt', times(6, 10))) + '</div>' +
+      '<div class="setg"><b>הוצאות</b><div class="st"><span class="tx">יום החיוב באשראי<small>לאיזה חודש נכנסת הוצאה שיורדת באשראי</small><br>' + sel('chargeDay', Array.from({ length: 28 }, (_, i) => [String(i + 1), (i + 1) + ' בחודש'])) + '</span></div></div>' +
+      '<div class="setg"><b>תאריכים</b><div class="st"><span class="tx">אזור זמן</span><span class="fixed">ישראל</span></div><div class="st"><span class="tx">השבוע מתחיל ב</span><span class="fixed">יום ראשון</span></div></div>' +
+      '<p class="note">כל אחד מכם מגדיר את ההתראות שלו באתר שלו</p>', () => {
+      const save = () => act('settingsSet', { settings: s }, () => { D.plus.settings = Object.assign({}, s); }, 'נשמר').catch(() => {});
+      $('pan').querySelectorAll('[data-tg]').forEach((b) => b.addEventListener('click', () => { s[b.dataset.tg] = !s[b.dataset.tg]; b.setAttribute('aria-checked', String(!!s[b.dataset.tg])); save(); }));
+      $('pan').querySelectorAll('[data-sv]').forEach((x) => x.addEventListener('change', () => { const v = x.value; s[x.dataset.sv] = /^\d+$/.test(v) ? Number(v) : v; save(); }));
     });
   }
 
@@ -612,6 +898,35 @@
     if (!b || !D) return;
     const d = b.dataset;
     if (d.t) { setTab(d.t); return; }
+    if (d.ol) { tab = 'lists'; store('set', TAB_KEY, tab); openList = d.ol; draw(); window.scrollTo(0, 0); return; }
+    if (d.back) { openList = null; draw(); return; }
+    if (d.cv) { calView = d.cv; draw(); return; }
+    if (d.kf) { calF = d.kf; draw(); return; }
+    if (d.sel) { calSel = d.sel; if (calView === 'month') calView = 'day'; draw(); return; }
+    if (d.md) { calSel = d.md; calView = 'day'; draw(); return; }
+    if (d.cm) {
+      const n = Number(d.cm), sel = calSel || today();
+      if (calView === 'month') { const [y, m] = sel.split('-').map(Number); calSel = ds(new Date(y, m - 1 + n, 1, 12)); }
+      else calSel = addDays(sel, calView === 'week' ? 7 * n : n);
+      draw(); return;
+    }
+    if (d.evd) {
+      const e = CAL && CAL.events.find((x) => x.key === d.evd);
+      if (e) markEv(e, e.done === 'yes' ? '' : 'yes');
+      return;
+    }
+    if (d.ev) { const [k, dt] = d.ev.split('|'); eventInfo(k, dt); return; }
+    if (b.id === 'noteNew') { newNote(); return; }
+    if (b.id === 'nsh') { b.setAttribute('aria-checked', String(b.getAttribute('aria-checked') !== 'true')); return; }
+    if (b.id === 'nsave') { saveNote(); return; }
+    if (b.id === 'delB' && openList && openList.indexOf('n:') === 0) {
+      if (!b.classList.contains('sure')) { b.classList.add('sure'); b.textContent = 'בטוח? ללחוץ שוב'; return; }
+      const id = openList.slice(2);
+      openList = null;
+      if (id.indexOf('tmp') === 0) { draw(); return; }
+      act('noteDelete', { id: id }, () => { D.plus.notes = (D.plus.notes || []).filter((n) => n.id !== id); }, 'הפתק נמחק').catch(() => {});
+      return;
+    }
     if (d.go) { const t = $(d.go); if (t) t.scrollIntoView({ behavior: 'smooth' }); return; }
     if (d.done) { b.classList.add('on'); setTimeout(() => doneChore(d.done), 220); return; }
     if (d.ce) { const c = chores().find((x) => x.id === d.ce); if (c && !String(c.id).startsWith('tmp')) choreSheet(c); return; }
@@ -668,9 +983,11 @@
   $('fab').addEventListener('click', () => {
     if (!D) return;
     if (tab === 'shop') { if (isAdmin() && shopView === 'regs') regSheet(null); else itemSheet(null); return; }
-    if (tab === 'chores') { choreSheet(null); return; }
+    if (tab === 'lists' && openList === 'home') { choreSheet(null); return; }
+    if (tab === 'cal') { eventSheet(); return; }
     pickSheet();
   });
+  $('gear').addEventListener('click', () => { if (D && isAdmin()) settingsSheet(); });
 
   /* ---------- פתיחה ---------- */
   function start() {
@@ -681,6 +998,8 @@
     $('app').classList.remove('hidden');
     const cached = readCache();
     if (cached) { D = cached; draw(); }
+    // טאב היומן נטען כשעוברים אליו
+    document.addEventListener('visibilitychange', () => { if (!document.hidden && tab === 'cal') { CAL = null; fetchCal(); } });
     setSync('wait');
     load()
       .catch((e) => {
