@@ -11,7 +11,7 @@
   const LIST_KEY = 'shop_list_v1';
   const TAB_KEY = 'home_tab_v2';
   const CACHE_KEY = 'home_cache_v2';
-  const VERSION = '03.01.01'; // גדל בכל עדכון של האתר
+  const VERSION = '03.02.00'; // גדל בכל עדכון של האתר
   const $ = (id) => document.getElementById(id);
 
   const P = {
@@ -964,10 +964,59 @@
   });
   $('gear').addEventListener('click', () => { if (D && isAdmin()) settingsSheet(); });
 
+  /* ---------- עדכון אוטומטי (גם כשהאתר פתוח כאפליקציה במסך הבית) ----------
+     בכל פתיחה, בחזרה לאפליקציה וכל 10 דקות בודקים ב index.html שבשרת איזו גרסה של app.js עלתה.
+     אם יש חדשה, טוענים מחדש עם כתובת חדשה, כך ששום עותק ישן לא נשאר. אין כאן שמירה במכשיר של קבצי האתר. */
+  const UPD_KEY = 'home_upd_v1';
+  const BUILD = (() => {
+    const s = document.querySelector('script[src*="app.js"]');
+    const m = s && /[?&]v=([\w.-]+)/.exec(s.getAttribute('src') || '');
+    return m ? m[1] : '';
+  })();
+  let lastCheck = 0;
+  async function checkUpdate() {
+    const now = Date.now();
+    if (!BUILD || document.hidden || now - lastCheck < 60000) return;
+    lastCheck = now;
+    let latest = '';
+    try {
+      const res = await fetch('./index.html?nc=' + now, { cache: 'no-store' });
+      if (!res.ok) return;
+      const m = /app\.js\?v=([\w.-]+)/.exec(await res.text());
+      latest = m ? m[1] : '';
+    } catch (e) { return; }
+    if (!latest || latest === BUILD) return;
+    let tried = {};
+    try { tried = JSON.parse(store('get', UPD_KEY) || '{}') || {}; } catch (e) { /* פגום */ }
+    if (tried.v === latest && now - (tried.at || 0) < 10 * 60000) return; // כבר ניסינו לאחרונה, בלי לולאה
+    if (busy > 0 || $('sheet').classList.contains('open')) { lastCheck = 0; return; } // לא באמצע שינוי
+    store('set', UPD_KEY, JSON.stringify({ v: latest, at: now }));
+    location.replace(location.pathname + '?v=' + encodeURIComponent(latest) + location.hash);
+  }
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) checkUpdate(); });
+  window.addEventListener('pageshow', (e) => { if (e.persisted) { lastCheck = 0; checkUpdate(); } });
+  setInterval(checkUpdate, 10 * 60000);
+
+  function updatedNote() {
+    try {
+      const t = JSON.parse(store('get', UPD_KEY) || '{}') || {};
+      if (t.v && t.v === BUILD && !t.shown) {
+        t.shown = 1;
+        store('set', UPD_KEY, JSON.stringify(t));
+        setTimeout(() => toast('האתר עודכן לגרסה ' + VERSION), 600);
+      }
+    } catch (e) { /* פגום */ }
+  }
+
   /* ---------- פתיחה ---------- */
   function start() {
     token = readToken();
     if (!token) { showLogin(); return; }
+    // הקישור האישי נשאר בכתובת, כדי שהוספה למסך הבית תשמור אותו (באייפון לאפליקציה יש זיכרון נפרד מספארי)
+    if (!/(?:^#|&)t=/.test(location.hash)) {
+      try { history.replaceState(null, '', location.pathname + location.search + '#t=' + token); } catch (e) { /* לא נתמך */ }
+    }
+    updatedNote();
     if (!API || /PASTE_YOUR/.test(API)) { showLogin('חסרה כתובת השרת בקובץ config.js'); return; }
     $('login').classList.add('hidden');
     $('app').classList.remove('hidden');
@@ -986,4 +1035,5 @@
   }
 
   start();
+  setTimeout(checkUpdate, 3000);
 })();
