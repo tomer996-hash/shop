@@ -11,6 +11,7 @@
   const LIST_KEY = 'shop_list_v1';
   const TAB_KEY = 'home_tab_v2';
   const CACHE_KEY = 'home_cache_v2';
+  const VERSION = '03.01.00'; // גדל בכל עדכון של האתר
   const $ = (id) => document.getElementById(id);
 
   const P = {
@@ -419,11 +420,10 @@
   function calEvsAll(k) { return CAL && CAL.from <= k && CAL.to >= k ? CAL.events.filter((e) => e.date === k) : null; }
 
   function evRow(e) {
-    const sub = (e.allDay ? 'כל היום' : (e.end ? 'עד ' + e.end : '')) + ' · ' + (e.cal === 'shared' ? 'יומן משותף' : 'היומן שלי') + (e.done === 'no' ? ' · לא בוצע' : '');
-    const chk = e.key ? '<button type="button" class="chk' + (e.done === 'yes' ? ' on' : '') + '" data-evd="' + esc(e.key) + '" aria-label="' + (e.done === 'yes' ? 'ביטול הסימון: ' : 'סימון שבוצע: ') + esc(e.title) + '">' + ic('check') + '</button>' : '';
-    return '<div class="row ev ' + calCls(e) + (e.done === 'yes' ? ' done' : '') + (e.allDay ? ' allday' : '') + '">' + chk +
+    const sub = (e.allDay ? 'כל היום' : (e.end ? 'עד ' + e.end : '')) + ' · ' + (e.cal === 'shared' ? 'יומן משותף' : 'היומן שלי');
+    return '<div class="row ev ' + calCls(e) + (e.allDay ? ' allday' : '') + '">' +
       '<time>' + esc(e.allDay ? 'כל היום' : e.start) + '</time><span class="dot" data-c="' + esc(e.color || '') + '"></span>' +
-      (e.key ? '<button type="button" class="main" data-ev="' + esc(e.key + '|' + e.date) + '">' : '<div class="main">') + esc(e.title) + '<small' + (e.done === 'no' ? ' class="redt"' : '') + '>' + esc(sub) + '</small>' + (e.key ? '</button>' : '</div>') + '</div>';
+      '<div class="main">' + esc(e.title) + '<small>' + esc(sub) + '</small></div></div>';
   }
 
   function weekStrip(sel) {
@@ -480,7 +480,7 @@
     if (!isAdmin()) tab = 'shop';
     drawNav();
     if (tab === 'lists' && openList && openList.indexOf('n:') === 0 && document.activeElement && /^(nt|nb)$/.test(document.activeElement.id)) return; // לא מוחקים טקסט באמצע כתיבה
-    $('scr').innerHTML = tab === 'today' ? drawToday() : tab === 'shop' ? drawShop() : tab === 'cal' ? drawCal() : drawLists();
+    $('scr').innerHTML = (tab === 'today' ? drawToday() : tab === 'shop' ? drawShop() : tab === 'cal' ? drawCal() : drawLists()) + '<p class="ver">גרסה ' + VERSION + '</p>';
     $('title').textContent = tab === 'today' ? 'הבית שלנו' : tab === 'shop' ? (isAdmin() ? 'קניות' : (D.listName || 'קניות')) : tab === 'cal' ? 'יומן' : 'רשימות';
     $('gear').classList.toggle('hidden', !isAdmin());
     $('scr').querySelectorAll('[data-w]').forEach((el) => { el.style.width = Math.max(0, Math.min(100, Number(el.dataset.w) || 0)) + '%'; });
@@ -656,24 +656,6 @@
         act('eventAdd', v, null, 'האירוע נוסף ליומן').then(() => { CAL = null; fetchCal(); }).catch(() => {});
       });
     });
-  }
-
-  function eventInfo(key, date) {
-    const e = (calEvsAll(date) || []).find((x) => x.key === key);
-    if (!e) return;
-    openSheet('<h2>' + esc(e.title) + '</h2><div class="f"><p class="evinfo">' + esc(pretty(e.date) + ' · ' + (e.allDay ? 'כל היום' : e.start + (e.end ? ' עד ' + e.end : '')) + ' · ' + (e.cal === 'shared' ? 'יומן משותף' : 'היומן שלי')) + '</p>' +
-      '<label>איך זה הלך?' + segBtns('eSt', [['yes', 'בוצע'], ['no', 'לא בוצע'], ['', 'עוד לא']], e.done || '') + '</label>' +
-      '<button class="go" type="button" id="eSave">שמירה</button><p class="note">שינוי שעה, שם או מחיקה נשארים בבוט, כמו קודם</p></div>', () => {
-      bindSeg('eSt');
-      $('eSave').addEventListener('click', () => { const v = segVal('eSt'); closeSheet(); markEv(e, v); });
-    });
-  }
-
-  function markEv(e, v) {
-    const before = e.done || '';
-    act('evMark', { key: e.key, status: v, title: e.title, date: e.date }, () => { e.done = v; }, v === 'yes' ? 'סומן שבוצע' : v === 'no' ? 'סומן שלא בוצע' : 'הסימון בוטל', () => {
-      act('evMark', { key: e.key, status: before, title: e.title, date: e.date }, () => { e.done = before; }, 'בוטל').catch(() => {});
-    }).catch(() => {});
   }
 
   function newNote() {
@@ -910,12 +892,6 @@
       else calSel = addDays(sel, calView === 'week' ? 7 * n : n);
       draw(); return;
     }
-    if (d.evd) {
-      const e = CAL && CAL.events.find((x) => x.key === d.evd);
-      if (e) markEv(e, e.done === 'yes' ? '' : 'yes');
-      return;
-    }
-    if (d.ev) { const [k, dt] = d.ev.split('|'); eventInfo(k, dt); return; }
     if (b.id === 'noteNew') { newNote(); return; }
     if (b.id === 'nsh') { b.setAttribute('aria-checked', String(b.getAttribute('aria-checked') !== 'true')); return; }
     if (b.id === 'nsave') { saveNote(); return; }
