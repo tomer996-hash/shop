@@ -11,7 +11,7 @@
   const LIST_KEY = 'shop_list_v1';
   const TAB_KEY = 'home_tab_v2';
   const CACHE_KEY = 'home_cache_v2';
-  const VERSION = '03.01.00'; // גדל בכל עדכון של האתר
+  const VERSION = '03.01.01'; // גדל בכל עדכון של האתר
   const $ = (id) => document.getElementById(id);
 
   const P = {
@@ -744,7 +744,6 @@
     openSheet('<h2>הגדרות</h2>' +
       '<div class="setg"><b>התראות בבוט בטלגרם</b>' +
       item('soon', 'אירוע מתקרב', 'לפני כל אירוע ביומן', '<br>' + sel('soonMin', [['5', '5 דקות לפני'], ['10', '10 דקות לפני'], ['15', 'רבע שעה לפני'], ['30', 'חצי שעה לפני'], ['60', 'שעה לפני']])) +
-      item('end', 'סוף אירוע', 'עם כפתורים בוצע או לא בוצע') +
       item('eod', 'סיכום סוף יום', 'מה נשאר פתוח היום, עם סימון בלחיצה', '<br>' + sel('eodAt', times(19, 23))) +
       item('morn', 'משימות להיום', 'כל בוקר: יומן, משימות וקניות', '<br>' + sel('mornAt', times(6, 10))) + '</div>' +
       '<div class="setg"><b>הוצאות</b><div class="st"><span class="tx">יום החיוב באשראי<small>לאיזה חודש נכנסת הוצאה שיורדת באשראי</small><br>' + sel('chargeDay', Array.from({ length: 28 }, (_, i) => [String(i + 1), (i + 1) + ' בחודש'])) + '</span></div></div>' +
