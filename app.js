@@ -11,7 +11,7 @@
   const LIST_KEY = 'shop_list_v1';
   const TAB_KEY = 'home_tab_v2';
   const CACHE_KEY = 'home_cache_v2';
-  const VERSION = '03.02.00'; // גדל בכל עדכון של האתר
+  const VERSION = '03.03.00'; // גדל בכל עדכון של האתר
   const $ = (id) => document.getElementById(id);
 
   const P = {
@@ -276,6 +276,7 @@
   const inList = (name) => openItems().some((i) => i.name.trim() === name.trim());
   const choresDue = () => chores().filter((c) => c.due && c.due <= today());
   const PL = () => (D && D.plus) || {};
+  const someday = () => PL().someday || [];
   const notes = () => PL().notes || [];
   const calEvs = (k) => (CAL && CAL.from <= k && CAL.to >= k ? CAL.events.filter((e) => e.date === k && (calF === 'all' || e.cal === calF)) : null);
   const calCls = (e) => e.cal === 'shared' ? 'k-sh' : 'k-mi';
@@ -299,6 +300,13 @@
     const meta = [whoName(c.who), late ? 'באיחור, ' + pretty(c.due) : (c.due && c.due !== t ? pretty(c.due) : ''), c.time, c.repeat ? repName(c.repeat) : '', byP ? 'מ' + byP.name : ''].filter(Boolean).join(' · ');
     return '<div class="row' + (late ? ' late' : '') + '"><button type="button" class="chk sq" data-done="' + esc(c.id) + '" aria-label="סימון שבוצע: ' + esc(c.text) + '">' + ic('check') + '</button>' +
       '<button type="button" class="main" data-ce="' + esc(c.id) + '">' + esc(c.text) + '<small>' + esc(meta) + '</small></button></div>';
+  }
+
+  function sdRow(c) {
+    const byP = c.by && c.by !== me() ? people().find((p) => p.phone === c.by) : null;
+    const meta = [whoName(c.who), byP ? 'מ' + byP.name : ''].filter(Boolean).join(' · ');
+    return '<div class="row"><button type="button" class="chk sq" data-sdd="' + esc(c.id) + '" aria-label="סימון שבוצע: ' + esc(c.text) + '">' + ic('check') + '</button>' +
+      '<button type="button" class="main" data-sde="' + esc(c.id) + '">' + esc(c.text) + '<small>' + esc(meta) + '</small></button></div>';
   }
 
   function itemRow(i) {
@@ -380,11 +388,13 @@
     const t = today(), week = addDays(t, 7), tom = addDays(t, 1);
     const list = chores().filter((c) => choreF === 'all' || c.who === choreF).sort((a, b) => ((a.due || '9') + (a.time || '99')) < ((b.due || '9') + (b.time || '99')) ? -1 : 1);
     const G = [['באיחור', (c) => c.due && c.due < t], ['היום', (c) => c.due === t], ['מחר', (c) => c.due === tom], ['השבוע', (c) => c.due > tom && c.due <= week], ['בהמשך', (c) => !c.due || c.due > week]];
-    if (!list.length) s += '<div class="empty">אין מטלות פתוחות</div>';
+    if (!list.length && !someday().length) s += '<div class="empty">אין מטלות פתוחות</div>';
     G.forEach(([n, f]) => { const g = list.filter(f); if (g.length) s += '<div class="cat">' + n + '</div><div class="list">' + g.map(choreRow).join('') + '</div>'; });
+    const sd = someday().filter((c) => choreF === 'all' || c.who === choreF);
+    if (sd.length) s += '<div class="cat">מתישהו, בלי תאריך (' + sd.length + ')</div><div class="list">' + sd.map(sdRow).join('') + '</div>';
     const done = (PL().done || []).filter((c) => !c.open && (choreF === 'all' || c.who === choreF));
     if (done.length) s += '<div class="cat">בוצעו השבוע (' + done.length + ')</div><div class="list">' + done.slice(-15).reverse().map((c) => '<div class="row bought"><span class="chk sq on">' + ic('check') + '</span><span class="main">' + esc(c.text) + '<small>' + esc(whoName(c.who) + ' · ' + pretty(c.at)) + '</small></span></div>').join('') + '</div>';
-    s += '<p class="note">הבוט ממשיך להזכיר מטלות בטלגרם כמו קודם.</p>';
+    s += '<p class="note">הבוט ממשיך להזכיר מטלות בטלגרם כמו קודם. מה שברשימת מתישהו לא מזכיר עד שנותנים לו תאריך.</p>';
     return s;
   }
 
@@ -395,7 +405,7 @@
     const open = chores(), late = choresDue().filter((c) => c.due < today()).length;
     const done = (PL().done || []).filter((c) => !c.open).length;
     const pct = open.length + done ? Math.round(done * 100 / (open.length + done)) : 0;
-    let s = '<div class="list"><button type="button" class="lc c-chore" data-ol="home"><span class="ico">' + ic('chore') + '</span><span class="tx"><b>משימות הבית</b><small>' + (late ? '<em>' + late + ' באיחור</em> · ' : '') + open.length + ' פתוחות · ' + done + ' בוצעו השבוע</small><span class="prog"><i data-w="' + pct + '"></i></span></span></button>';
+    let s = '<div class="list"><button type="button" class="lc c-chore" data-ol="home"><span class="ico">' + ic('chore') + '</span><span class="tx"><b>משימות הבית</b><small>' + (late ? '<em>' + late + ' באיחור</em> · ' : '') + open.length + ' פתוחות · ' + (someday().length ? someday().length + ' מתישהו · ' : '') + done + ' בוצעו השבוע</small><span class="prog"><i data-w="' + pct + '"></i></span></span></button>';
     notes().forEach((n) => {
       const first = String(n.body || '').split('\n').filter(Boolean)[0] || 'ריק';
       s += '<button type="button" class="lc c-shop" data-ol="n:' + esc(n.id) + '"><span class="ico">' + ic('note') + '</span><span class="tx"><b>' + esc(n.title) + '</b><small>' + esc(first) + '</small></span>' + (n.shared ? '' : '<span class="tagp">רק אני</span>') + '</button>';
@@ -519,24 +529,30 @@
   }
   const peopleOpts = () => people().map((p) => [p.phone, p.me ? 'אני' : p.name]).concat([['both', 'שנינו']]);
 
-  function choreSheet(c) {
+  function choreSheet(c, isSd) {
     const isNew = !c;
-    const v0 = c || { text: '', who: me() || 'both', due: today(), time: '', repeat: '' };
+    const v0 = c ? Object.assign({ due: today(), time: '', repeat: '' }, c) : { text: '', who: me() || 'both', due: today(), time: '', repeat: '' };
     const reps = REPEATS.some((r) => r[0] === v0.repeat) ? REPEATS : REPEATS.concat([[v0.repeat, repName(v0.repeat)]]);
     openSheet('<h2>' + (isNew ? 'מטלה חדשה' : 'עריכת מטלה') + '</h2><form class="f" id="cf" autocomplete="off">' +
       '<label>מה צריך לעשות<input id="cText" maxlength="80" value="' + esc(v0.text) + '" placeholder="למשל לתלות כביסה"></label>' +
       '<label>על מי' + segBtns('cWho', peopleOpts(), v0.who || 'both') + '</label>' +
-      '<div class="two"><label>תאריך<input id="cDue" type="date" value="' + esc(v0.due) + '"></label><label>שעה (לא חובה)<input id="cTime" type="time" value="' + esc(v0.time) + '"></label></div>' +
-      '<label>חוזרת<select id="cRep">' + opt(reps, v0.repeat || '') + '</select></label>' +
+      '<label>מתי' + segBtns('cWhen', [['date', 'בתאריך'], ['sd', 'מתישהו, בלי תאריך']], isSd ? 'sd' : 'date') + '</label>' +
+      '<div id="cDated"' + (isSd ? ' class="hidden"' : '') + '><div class="two"><label>תאריך<input id="cDue" type="date" value="' + esc(v0.due) + '"></label><label>שעה (לא חובה)<input id="cTime" type="time" value="' + esc(v0.time) + '"></label></div>' +
+      '<label>חוזרת<select id="cRep">' + opt(reps, v0.repeat || '') + '</select></label></div>' +
+      '<p class="note' + (isSd ? '' : ' hidden') + '" id="cSdNote">בלי תאריך ובלי תזכורות. נשאר ברשימת מתישהו עד שמסמנים או נותנים תאריך.</p>' +
       '<button class="go" type="submit">' + (isNew ? 'הוספה' : 'שמירה') + '</button>' +
       (isNew ? '' : '<button class="del" id="delB" type="button">מחיקת המטלה</button>') + '</form>', () => {
       bindSeg('cWho');
+      bindSeg('cWhen');
+      $('cWhen').addEventListener('click', () => { const sd = segVal('cWhen') === 'sd'; $('cDated').classList.toggle('hidden', sd); $('cSdNote').classList.toggle('hidden', !sd); });
       $('cf').addEventListener('submit', (e) => {
         e.preventDefault();
         const text = $('cText').value.trim();
         if (!text) { $('cText').focus(); return; }
         const v = { text: text, who: segVal('cWho') || 'both', due: $('cDue').value || today(), time: $('cTime').value, repeat: $('cRep').value };
+        const toSd = segVal('cWhen') === 'sd';
         closeSheet();
+        if (sdSave(c, isSd, toSd, v)) return;
         if (isNew) {
           act('choreAdd', v, () => D.chores.push(Object.assign({ id: 'tmp' + Date.now() }, v)), 'המטלה נוספה').catch(() => {});
         } else {
@@ -546,11 +562,49 @@
       bindDel(() => {
         closeSheet();
         const copy = Object.assign({}, c);
+        if (isSd) {
+          act('sdDelete', { id: c.id }, () => { D.plus.someday = someday().filter((x) => x.id !== c.id); }, 'נמחק מרשימת מתישהו', () => {
+            act('sdRestore', { id: c.id }, () => D.plus.someday.push(copy), 'חזר לרשימה').catch(() => {});
+          }).catch(() => {});
+          return;
+        }
         act('choreDelete', { id: c.id }, () => { D.chores = D.chores.filter((x) => x.id !== c.id); }, 'המטלה נמחקה', () => {
           act('choreAdd', { text: copy.text, who: copy.who, due: copy.due, time: copy.time, repeat: copy.repeat }, () => D.chores.push(copy), 'המטלה חזרה').catch(() => {});
         }).catch(() => {});
       });
     });
+  }
+
+  /** שמירה שקשורה לרשימת מתישהו. מחזיר true אם טופל */
+  function sdSave(c, isSd, toSd, v) {
+    D.plus = D.plus || {};
+    if (!c && toSd) {
+      act('sdAdd', { text: v.text, who: v.who }, () => { D.plus.someday = someday().concat([{ id: 'tmp' + Date.now(), text: v.text, who: v.who, by: me() }]); }, 'נוסף לרשימת מתישהו').catch(() => {});
+      return true;
+    }
+    if (c && isSd && toSd) {
+      act('sdEdit', { id: c.id, text: v.text, who: v.who }, () => Object.assign(c, { text: v.text, who: v.who }), 'נשמר').catch(() => {});
+      return true;
+    }
+    if (c && isSd && !toSd) {
+      act('sdSchedule', Object.assign({ id: c.id }, v), () => { D.plus.someday = someday().filter((x) => x.id !== c.id); D.chores.push(Object.assign({ id: c.id }, v)); }, 'קיבל תאריך ועבר למטלות').catch(() => {});
+      return true;
+    }
+    if (c && !isSd && toSd) {
+      act('sdPark', { id: c.id }, () => { D.chores = D.chores.filter((x) => x.id !== c.id); D.plus.someday = someday().concat([{ id: c.id, text: c.text, who: c.who, by: '' }]); }, 'עבר לרשימת מתישהו')
+        .then(() => (v.text !== c.text || v.who !== c.who) ? api('sdEdit', { id: c.id, text: v.text, who: v.who }) : null).catch(() => {});
+      return true;
+    }
+    return false;
+  }
+
+  function doneSd(id) {
+    const c = someday().find((x) => x.id === id);
+    if (!c || String(id).startsWith('tmp')) return;
+    const copy = Object.assign({}, c);
+    act('sdDone', { id: id }, () => { D.plus.someday = someday().filter((x) => x.id !== id); }, 'בוצע: ' + c.text, () => {
+      act('sdReopen', { id: id }, () => D.plus.someday.push(copy), 'בוטל').catch(() => {});
+    }).catch(() => {});
   }
 
   function itemSheet(it) {
@@ -905,6 +959,8 @@
     if (d.go) { const t = $(d.go); if (t) t.scrollIntoView({ behavior: 'smooth' }); return; }
     if (d.done) { b.classList.add('on'); setTimeout(() => doneChore(d.done), 220); return; }
     if (d.ce) { const c = chores().find((x) => x.id === d.ce); if (c && !String(c.id).startsWith('tmp')) choreSheet(c); return; }
+    if (d.sdd) { b.classList.add('on'); setTimeout(() => doneSd(d.sdd), 220); return; }
+    if (d.sde) { const c = someday().find((x) => x.id === d.sde); if (c && !String(c.id).startsWith('tmp')) choreSheet(c, true); return; }
     if (d.buy) {
       const it = items().find((i) => i.id === d.buy);
       if (!it || String(it.id).startsWith('tmp')) return;
