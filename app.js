@@ -11,7 +11,7 @@
   const LIST_KEY = 'shop_list_v1';
   const TAB_KEY = 'home_tab_v2';
   const CACHE_KEY = 'home_cache_v2';
-  const VERSION = '03.03.00'; // גדל בכל עדכון של האתר
+  const VERSION = '03.04.00'; // גדל בכל עדכון של האתר
   const $ = (id) => document.getElementById(id);
 
   const P = {
@@ -62,6 +62,32 @@
   let busy = 0, pollTimer = null, failures = 0, loading = false, again = false;
   let sheetItem = null;
   const imgCache = new Map();
+
+  /* ---------- תמונות מוצרים מויקטורי (products.js) ---------- */
+  const PIMG = window.PRODUCT_IMAGES || { base: '', items: [] };
+  const normName = (s) => String(s || '').toLowerCase().replace(/[׳״'"`’‘]/g, '').replace(/[^\u0590-\u05ffa-z0-9%]+/g, ' ').trim();
+  const PIDX = (PIMG.items || []).map((p) => ({ u: PIMG.base + p.u, w: (p.w || []).map((x) => normName(x).split(' ').filter(Boolean)) }));
+  const pimgCache = new Map();
+  function pimg(name) {
+    const key = String(name || '');
+    if (pimgCache.has(key)) return pimgCache.get(key);
+    const t = normName(key).split(' ').filter(Boolean);
+    const eq = (a, b) => a === b || ((a[0] === 'ו' || a[0] === 'ה') && a.slice(1) === b);
+    let best = '', score = 0;
+    for (const p of PIDX) {
+      for (const w of p.w) {
+        if (!w.length || w.length <= score) continue;
+        for (let i = 0; i + w.length <= t.length; i++) {
+          if (w.every((x, j) => eq(t[i + j], x))) { best = p.u; score = w.length; break; }
+        }
+      }
+    }
+    pimgCache.set(key, best);
+    return best;
+  }
+  const pimgTag = (name, cls) => { const u = pimg(name); return u ? '<img class="' + cls + '" src="' + esc(u) + '" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">' : ''; };
+  // תמונה שלא נטענה פשוט נעלמת, בלי אייקון שבור
+  document.addEventListener('error', (e) => { const t = e.target; if (t && t.tagName === 'IMG' && /(^|\s)(pi|pr)(\s|$)/.test(t.className)) t.remove(); }, true);
 
   /* ---------- תאריכים ---------- */
   const pad = (n) => String(n).padStart(2, '0');
@@ -311,7 +337,7 @@
 
   function itemRow(i) {
     const sub = (i.brand ? esc(i.brand) : '') + (i.deal ? (i.brand ? ' · ' : '') + '<span class="deal">מבצע: ' + esc(i.deal) + '</span>' : '') + (i.img ? (i.brand || i.deal ? ' · ' : '') + '📷' : '');
-    return '<div class="row' + (i.bought ? ' bought' : '') + '"><button type="button" class="chk' + (i.bought ? ' on' : '') + '" data-buy="' + esc(i.id) + '" aria-label="' + (i.bought ? 'החזרה לרשימה: ' : 'סימון שנקנה: ') + esc(i.name) + '">' + ic('check') + '</button>' +
+    return '<div class="row' + (i.bought ? ' bought' : '') + '"><button type="button" class="chk' + (i.bought ? ' on' : '') + '" data-buy="' + esc(i.id) + '" aria-label="' + (i.bought ? 'החזרה לרשימה: ' : 'סימון שנקנה: ') + esc(i.name) + '">' + ic('check') + '</button>' + pimgTag(i.name, 'pi') +
       '<button type="button" class="main" data-ie="' + esc(i.id) + '">' + esc(i.name) + (sub ? '<small>' + sub + '</small>' : '') + '</button>' +
       (i.qty && i.qty !== '1' ? '<span class="qty">' + esc(i.qty) + '</span>' : '') + '</div>';
   }
@@ -373,7 +399,7 @@
       if (!g.length) return;
       s += '<div class="cat">' + (CE[c] || '📌') + ' ' + esc(c) + '</div><div class="regs' + (regEdit ? ' edit' : '') + '">' + g.map((r) => {
         const on = inList(r.name);
-        return '<button type="button" data-r="' + esc(r.id) + '" class="' + (on && !regEdit ? 'in' : '') + '">' + (regEdit ? ic('pen') : on ? ic('check') : ic('plus')) + esc(r.name) + '</button>';
+        return '<button type="button" data-r="' + esc(r.id) + '" class="' + (on && !regEdit ? 'in' : '') + '">' + (regEdit ? ic('pen') : on ? ic('check') : ic('plus')) + pimgTag(r.name, 'pr') + esc(r.name) + '</button>';
       }).join('') + '</div>';
     });
     s += '<h3></h3><div class="regs"><button type="button" class="new" id="regNew">' + ic('plus') + 'קבוע חדש</button></div>';

@@ -201,3 +201,8 @@ textarea{font:inherit;font-size:16px;width:100%;min-height:220px;border:1px soli
 .k-sh{--c:var(--rose)}.k-mi{--c:var(--blue)}.redt{color:var(--red)!important}.mb12{margin-bottom:12px}.mt12{margin-top:12px}.mt8{margin-top:8px}.evinfo{margin:0;text-align:center;color:var(--mut)}
 .lc.c-chore{--c:var(--orange)}.lc.c-shop{--c:var(--green)}
 .ver{font-size:12px;color:var(--mut);text-align:center;margin:28px 0 0;opacity:.8}
+
+/* תמונות מוצרים מויקטורי */
+.row .pi{width:36px;height:36px;object-fit:contain;flex:none;border-radius:8px;background:#fff;padding:2px}
+.row.bought .pi{opacity:.45}
+.regs button .pr{width:24px;height:24px;object-fit:contain;flex:none;border-radius:6px;background:#fff}
